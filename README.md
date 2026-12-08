@@ -1,4 +1,4 @@
-# Barber Pole: Traktor-style Mixer/Colour FX for VirtualDJ (v2.5.0)
+# Barber Pole: Traktor-style Mixer/Colour FX for VirtualDJ (v2.5.1)
 
 This is a "dual-pole" filter effect, like Traktor's Barber Pole Mixer FX. This was 100% coded by Claude.
 
@@ -20,8 +20,9 @@ The extra parameters appear in the effect's own panel (only when used as non-col
 |---|---|---|
 | **Speed** | 2.8 beats per octave up, 1.8 down | Synced to the track's BPM. Like Traktor's, it climbs a little slower than it falls. The slider scales both by 4× slower to 4× faster. |
 | **Resonance** | 40 % | Sets notch sharpness, from soft and wide to narrow and vocal. |
+| **Strength** | 50 % | 0 % gives the Traktor-matched sound; higher values push the filter cutoffs further, widen the notches, and strengthen the resonant peaks. |
 
-How it works: there are 8 notches spaced one octave apart, all gliding together like a phaser, in two identical stages for extra depth, with a gentle resonant peak half way between each pair (like Traktor's, so the sweep is deep without scooping out the mids). Each notch and peak fades in at the bottom of the range and out at the top (the [Shepard/Risset illusion](https://en.wikipedia.org/wiki/Shepard_tone)), so the motion never ends and never jumps. The peaks are moderate (at most about +8 dB on a single frequency, and the overall level still drops as you turn). The DJ filter is a 24 dB/oct (4th-order Butterworth) state-variable filter with a gentle resonance bump mid-travel. It uses about 3 % of one CPU core per deck.
+How it works: there are 8 notches spaced one octave apart, all gliding together like a phaser, in two identical stages for extra depth, with a gentle resonant peak half way between each pair (like Traktor's, so the sweep is deep without scooping out the mids). Each notch and peak fades in at the bottom of the range and out at the top (the [Shepard/Risset illusion](https://en.wikipedia.org/wiki/Shepard_tone)), so the motion never ends and never jumps. At Strength 0 % (Traktor-matched), the peaks are moderate (at most about +8 dB on a single frequency, and the overall level still drops as you turn). The DJ filter is a 24 dB/oct (4th-order Butterworth) state-variable filter with a gentle resonance bump mid-travel. It uses about 3 % of one CPU core per deck.
 
 ## 1. Get the SDK headers
 
@@ -66,7 +67,7 @@ After that, the Filter/Colour knob drives it. Don't also add the built-in filter
 
 ## 5. VST3 version (FL Studio, Reaper and other DAWs)
 
-The same effect is also built as a VST3 plugin, from the same DSP code, so it sounds exactly like the VirtualDJ version. It has the same three controls (Colour, Speed, Resonance), all automatable, shown in your DAW's own plugin panel. The sweep follows the project tempo (120 BPM if the DAW doesn't send one). It's stereo only.
+The same effect is also built as a VST3 plugin, from the same DSP code, so it sounds exactly like the VirtualDJ version. It has the same four controls (Colour, Speed, Resonance, Strength), all automatable, shown in your DAW's own plugin panel. The sweep follows the project tempo (120 BPM if the DAW doesn't send one). It's stereo only.
 
 **Install:** from the [Releases page](https://github.com/RedNick/BarberPole/releases), unzip `BarberPole-vst3-windows-x64.zip` and copy the whole `BarberPole.vst3` folder to `C:\Program Files\Common Files\VST3\` (on a Mac, `BarberPole-vst3-macos-universal.zip` goes to `~/Library/Audio/Plug-Ins/VST3/`). Then rescan: in FL Studio, *Options → Manage plugins → Find more plugins*; in Reaper, *Options → Preferences → Plug-ins → VST → Re-scan*.
 

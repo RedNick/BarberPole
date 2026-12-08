@@ -12,6 +12,7 @@
 #include "BarberPoleProcessor.h"
 #include "barberpole_dsp.h"
 
+#include "base/source/fstreamer.h"
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
 #include "public.sdk/source/common/memorystream.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
@@ -174,6 +175,41 @@ void checkStateRoundTrip()
     const bool same = loaded && saved.getSize() == reloaded.getSize() &&
                       std::equal(saved.getData(), saved.getData() + saved.getSize(), reloaded.getData());
     report(same, "saved state loads back the same values", 0.0);
+
+    // Version 1 saved states (before the Strength slider) must load with strength = 0.0
+    MemoryStream v1Stream;
+    {
+        IBStreamer writer(&v1Stream, kLittleEndian);
+        writer.writeInt32(1);
+        writer.writeFloat(0.75f);
+        writer.writeFloat(0.4f);
+        writer.writeFloat(0.6f);
+    }
+    v1Stream.seek(0, IBStream::kIBSeekSet, nullptr);
+    const bool v1Loaded = loader->setState(&v1Stream) == kResultOk;
+    MemoryStream v1Reloaded;
+    loader->getState(&v1Reloaded);
+    v1Reloaded.seek(0, IBStream::kIBSeekSet, nullptr);
+    int32 ver = 0; float c = -1, s = -1, r = -1, st = -1;
+    {
+        IBStreamer reader(&v1Reloaded, kLittleEndian);
+        reader.readInt32(ver); reader.readFloat(c); reader.readFloat(s); reader.readFloat(r); reader.readFloat(st);
+    }
+    report(v1Loaded && ver == 2 && st == 0.0f && c == 0.75f, "v1 saved state loads at strength 0%", 0.0);
+
+    // Corrupt/NaN saved states must be rejected
+    MemoryStream badStream;
+    {
+        IBStreamer writer(&badStream, kLittleEndian);
+        writer.writeInt32(2);
+        writer.writeFloat(std::nanf(""));
+        writer.writeFloat(0.5f);
+        writer.writeFloat(0.4f);
+        writer.writeFloat(0.5f);
+    }
+    badStream.seek(0, IBStream::kIBSeekSet, nullptr);
+    report(loader->setState(&badStream) == kResultFalse, "corrupt NaN saved state is rejected", 0.0);
+
     saver->terminate(); saver->release();
     loader->terminate(); loader->release();
 }

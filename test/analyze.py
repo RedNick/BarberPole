@@ -1,11 +1,15 @@
 """Test suite for the Barber Pole DSP core (dual-pole filter + Shepard sweep).
-Build first:  g++ -O2 -std=c++11 -shared -fPIC -o libbp.so capi.cpp"""
+Build first:
+  Linux/macOS: g++ -O2 -std=c++11 -shared -fPIC -o libbp.so capi.cpp
+  Windows:     cl /O2 /LD capi.cpp /Fe:bp.dll"""
 import ctypes, numpy as np, sys, os
-lib = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'libbp.so'))
+lib_name = 'bp.dll' if os.name == 'nt' else 'libbp.so'
+lib = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), lib_name))
 F = ctypes.POINTER(ctypes.c_float)
 lib.bp_new.restype = ctypes.c_void_p; lib.bp_new.argtypes = [ctypes.c_int]
 lib.bp_free.argtypes = [ctypes.c_void_p]
 lib.bp_set.argtypes = [ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_double]
+lib.bp_set_strength.argtypes = [ctypes.c_void_p, ctypes.c_float]
 lib.bp_process.argtypes = [ctypes.c_void_p, F, ctypes.c_int]
 lib.bp_rate.restype = ctypes.c_double; lib.bp_rate.argtypes = [ctypes.c_void_p]
 
@@ -15,8 +19,9 @@ def check(name, cond, info=''):
     print(('PASS ' if cond else 'FAIL ') + name + (' ' + info if info else ''))
     ok &= bool(cond)
 
-def run(x2, color, speed=0.5, reso=0.4, bps=2.0, sr=44100, block=512, schedule=None):
+def run(x2, color, speed=0.5, reso=0.4, bps=2.0, sr=44100, block=512, schedule=None, strength=0.0):
     h = lib.bp_new(sr); y = np.ascontiguousarray(x2.astype(np.float32).copy())
+    lib.bp_set_strength(h, strength)
     for i in range(0, len(y), block):
         c = schedule(i / sr) if schedule else color
         lib.bp_set(h, c, speed, reso, bps)
@@ -42,7 +47,7 @@ for c in (0.5, 0.48, 0.52, 0.5 + 0.0299, 0.5 - 0.0299):
 y = run(xp[:sr * 4], None, schedule=lambda t: 0.9 if t < 1.5 else 0.5)
 check('Returning to centre ends fully clean (bit-exact)', np.array_equal(y[-sr:], xp[sr * 3:sr * 4]))
 
-# ---- 2. Dual-pole filter: left = low-pass, right = high-pass, scaling to a FULL cut at each end
+# ---- 2. Dual-pole filter (Traktor-matched: LPF stops near 900 Hz, HPF near 640 Hz, never cuts to silence)
 def band_change(y, x, lo, hi):
     w = np.blackman(len(x) - sr)   # windowed, so strong sub-bass can't leak into other bands
     X = np.abs(np.fft.rfft(x[sr:, 0] * w)); Y = np.abs(np.fft.rfft(y[sr:, 0] * w)); f = np.fft.rfftfreq(len(x) - sr, 1 / sr)
@@ -54,13 +59,15 @@ table = {}
 for c in (0.0, 0.05, 0.2, 0.35, 0.65, 0.8, 0.95, 1.0):
     y = run(seg, c); table[c] = [band_change(y, seg, lo, hi) for lo, hi in bands]
     print(f'   {c:.2f}  ' + '  '.join(f'{v:+9.1f}' for v in table[c]))
-check('Full left: everything above 300 Hz cut >= 60 dB (not faded to silence)', all(v < -60 for v in table[0.0][1:]) and table[0.0][0] > -150)
-check('Full right: everything below 5 kHz cut >= 60 dB (not faded to silence)', all(v < -60 for v in table[1.0][:3]) and table[1.0][3] > -150)
-check('Left: highs go first, lows survive until near the end',
-      table[0.35][3] < -30 and table[0.35][0] > -3 and table[0.05][2] < -50 and table[0.05][0] > -10)
-check('Right: lows go first, highs survive until near the end',
-      table[0.8][0] < -30 and table[0.8][3] > -3 and table[0.95][2] < -20 and table[0.95][3] > -3)
-for side, cs, col in (('left', (0.35, 0.2, 0.05), 1), ('right', (0.65, 0.8, 0.95), 1)):
+check('Full left: highs cut strongly (>= 40 dB @ 8-14 kHz) while lows survive',
+      table[0.0][3] < -40 and table[0.0][2] < -15 and table[0.0][0] > -6)
+check('Full right: lows cut strongly (>= 40 dB @ 40-120 Hz) while highs survive',
+      table[1.0][0] < -40 and table[1.0][3] > -6)
+check('Left: highs go first, lows survive throughout',
+      table[0.35][3] < -10 and table[0.35][0] > -4 and table[0.05][3] < -35 and table[0.05][0] > -6)
+check('Right: lows go first, highs survive throughout',
+      table[0.8][0] < -18 and table[0.8][3] > -5 and table[0.95][0] < -35 and table[0.95][3] > -6)
+for side, cs, col in (('left', (0.35, 0.2, 0.05), 3), ('right', (0.65, 0.8, 0.95), 0)):
     vals = [table[c][col] for c in cs]
     check(f'{side.title()}: cut keeps deepening as the knob turns further', vals[0] > vals[1] > vals[2],
           '(' + ' > '.join(f'{v:.1f}' for v in vals) + ' dB)')
@@ -81,9 +88,9 @@ def sweep_rate(color, bps=2.0, speed=0.5):
     ph = np.unwrap(ph); tt = np.arange(len(ph)) * hop / sr
     # phase of sum(h*exp(-2j*pi*log2 f)) is MINUS the peak position, so negate
     return -np.polyfit(tt, ph, 1)[0] / (2 * np.pi)   # octaves per second, + = rising
-# speed 0.5 -> 2 beats per octave; at 120 BPM (2 beats/s) = 1 oct/s, times (1 + 0.5 t)
+# speed 0.5 -> 2.8 beats/oct up (factor 1.4), 1.8 beats/oct down (factor 0.9), constant across knob
 for c in (0.75, 0.25):
-    r = sweep_rate(c); t = (abs(c - 0.5) * 2 - 0.06) / 0.94; exp_r = 1.0 * (1 + 0.5 * t)
+    r = sweep_rate(c); exp_r = 2.0 / (2.0 * (1.4 if c > 0.5 else 0.9))
     print(f'   knob {c:.2f}: resonances move {r:+.3f} oct/s (expected {"+" if c > 0.5 else "-"}{exp_r:.3f})')
     check(f'Knob {c:.2f} sweeps {"UP" if c > 0.5 else "DOWN"} at the expected rate',
           np.sign(r) == np.sign(c - 0.5) and abs(abs(r) - exp_r) / exp_r < 0.05)
@@ -99,11 +106,20 @@ for c in (0.0, 0.15, 0.3, 0.42, 0.58, 0.7, 0.85, 1.0):
 mid = {c: band_change(run(seg, c), seg, 200, 5000) for c in (0.42, 0.58)}
 check('Just past the dead zone: 200 Hz-5 kHz level within +-2.5 dB', all(abs(v) < 2.5 for v in mid.values()),
       '(' + ', '.join(f'knob {c}: {v:+.1f} dB' for c, v in mid.items()) + ')')
-# sustained notes must not get boosted by the sweep (soft, no screaming resonances)
+# sustained notes get moderate resonant peaks (~+8 dB at strength 0, no screaming resonances)
 tone = np.sin(2 * np.pi * 700 * np.arange(sr * 6) / sr) * 0.1; xt = np.stack([tone, tone], 1).astype(np.float32)
 pk = max(20 * np.log10(np.abs(run(xt, c, reso=r)[sr:, 0]).max() / 0.1) for c in (0.8, 0.2, 1.0) for r in (0.4, 1.0))
-check('A sustained note is never boosted more than +4.5 dB', pk < 4.5, f'(worst {pk:+.1f} dB)')
+check('A sustained note is never boosted more than +9.5 dB (strength 0)', pk < 9.5, f'(worst {pk:+.1f} dB)')
 check('Never louder than +3 dB anywhere', max(lv.values()) < 3)
+
+# Strength slider pushes the filter cutoff further and remains finite/stable
+s0_r = band_change(run(seg, 1.0, strength=0.0), seg, 300, 1000)
+s1_r = band_change(run(seg, 1.0, strength=1.0), seg, 300, 1000)
+s0_l = band_change(run(seg, 0.0, strength=0.0), seg, 300, 1000)
+s1_l = band_change(run(seg, 0.0, strength=1.0), seg, 300, 1000)
+check('Strength 1.0 deepens both HPF and LPF cuts vs strength 0.0',
+      s1_r < s0_r - 3.0 and s1_l < s0_l - 3.0,
+      f'(right {s0_r:+.1f} -> {s1_r:+.1f} dB, left {s0_l:+.1f} -> {s1_l:+.1f} dB)')
 
 # ---- 5. Robustness
 loud = np.clip(np.random.default_rng(2).standard_normal((sr * 4, 2)) * 0.9, -1, 1).astype(np.float32)
@@ -141,5 +157,18 @@ for c, lo, hi in ((0.92, 100, 600), (0.08, 3000, 8000)):
           f'(stopband floor {np.median(lv):.0f} dB, worst frame {lv.max():.0f} dB)')
 sil = np.concatenate([loud[:sr], np.zeros((sr * 3, 2), np.float32)])
 y = run(sil, 0.9); check('Decays to silence', np.abs(y[-sr // 2:]).max() < 1e-5, f'(tail {np.abs(y[-sr//2:]).max():.1e})')
+
+# NaN/Inf resilience: a bad input sample or NaN parameter must not permanently latch a channel to silence/NaN
+bad = xp[:sr * 2].copy()
+bad[sr // 2, 0] = np.nan
+bad[sr // 2 + 10, 1] = np.inf
+y_bad = run(bad, 0.85, strength=0.5)
+tail_rms_l = np.sqrt(np.mean(y_bad[-sr // 2:, 0] ** 2))
+tail_rms_r = np.sqrt(np.mean(y_bad[-sr // 2:, 1] ** 2))
+check('Recovers cleanly after NaN/Inf input samples',
+      np.isfinite(y_bad).all() and tail_rms_l > 1e-2 and tail_rms_r > 1e-2,
+      f'(post-recovery RMS L={tail_rms_l:.3f}, R={tail_rms_r:.3f})')
+y_nanp = run(xp[:sr], np.nan, speed=np.nan, reso=np.nan, strength=np.nan)
+check('NaN parameters stay finite', np.isfinite(y_nanp).all())
 
 print('\nALL PASS' if ok else '\nSOME FAILED'); sys.exit(0 if ok else 1)

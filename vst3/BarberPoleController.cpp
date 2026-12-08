@@ -9,6 +9,7 @@
 
 #include "pluginterfaces/base/ustring.h"
 
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -49,6 +50,21 @@ bool findNumber(const char* text, double& number)
 
 double clamp01(double value) { return value < 0.0 ? 0.0 : (value > 1.0 ? 1.0 : value); }
 
+// Case-insensitive substring check for plain ASCII words (e.g. "off", "down", "lpf").
+bool containsIgnoreCase(const char* haystack, const char* needle)
+{
+    if (!*needle) return true;
+    for (const char* p = haystack; *p; ++p) {
+        const char* a = p;
+        const char* b = needle;
+        while (*a && *b && std::tolower((unsigned char)*a) == std::tolower((unsigned char)*b)) {
+            ++a; ++b;
+        }
+        if (!*b) return true;
+    }
+    return false;
+}
+
 // Colour knob: "OFF" in the centre dead zone, otherwise the direction and how far it's turned.
 class ColourParameter : public Parameter {
 public:
@@ -74,10 +90,10 @@ public:
     bool fromString(const TChar* typed, ParamValue& normalized) const override {
         char text[64];
         getTypedText(typed, text, sizeof(text));
-        if (std::strstr(text, "OFF") || std::strstr(text, "off")) { normalized = 0.5; return true; }
+        if (containsIgnoreCase(text, "off")) { normalized = 0.5; return true; }
         double percent = 0.0;
         if (!findNumber(text, percent)) return false;
-        const bool left = std::strstr(text, "DOWN") || std::strstr(text, "LPF") || percent < 0.0;
+        const bool left = containsIgnoreCase(text, "down") || containsIgnoreCase(text, "lpf") || percent < 0.0;
         const double turn = clamp01(std::fabs(percent) / 100.0);
         if (turn <= 0.0) { normalized = 0.5; return true; }
         const double fromCentre = BarberPole::kDeadZone + turn * (1.0 - BarberPole::kDeadZone);

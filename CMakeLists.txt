@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(BarberPole CXX)
+project(BarberPole VERSION 2.5.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,8 +21,8 @@ if(APPLE)
     BUNDLE_EXTENSION "bundle"
     MACOSX_BUNDLE_GUI_IDENTIFIER "com.barberpole.vdjplugin"
     MACOSX_BUNDLE_BUNDLE_NAME "BarberPole"
-    MACOSX_BUNDLE_BUNDLE_VERSION "1.0"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     CXX_VISIBILITY_PRESET hidden)
   target_link_libraries(BarberPole PRIVATE "-framework CoreFoundation")
 elseif(WIN32)

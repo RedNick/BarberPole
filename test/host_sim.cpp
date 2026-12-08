@@ -14,7 +14,7 @@
 // Minimal stand-in for VirtualDJ: remembers where each declared parameter lives so the test
 // can set it, the way the host does when you turn a knob.
 struct FakeHost : IVdjCallbacks8 {
-  std::vector<float*> params;   // in declaration order: Color, Speed, Resonance
+  std::vector<float*> params;   // in declaration order: Color, Speed, Resonance, Strength
 #ifdef REAL_SDK
   HRESULT SendCommand(const char *) override { return S_OK; }
   HRESULT GetInfo(const char *, double *result) override { *result = 0; return S_OK; }
@@ -67,6 +67,7 @@ int main(int argc, char **argv) {
   }
   plugin->OnGetParameterString(1, text, 64); printf("  speed -> %s\n", text);
   plugin->OnGetParameterString(2, text, 64); printf("  resonance -> %s\n", text);
+  plugin->OnGetParameterString(3, text, 64); printf("  strength -> %s\n", text);
 
   // 400 blocks of white noise with the knob well to the right
   *host.params[0] = 0.85f;

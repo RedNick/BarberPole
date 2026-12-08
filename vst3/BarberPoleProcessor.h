@@ -6,6 +6,7 @@
 #include "BarberPoleIds.h"
 #include "barberpole_dsp.h"
 
+#include <atomic>
 #include <vector>
 
 namespace barberpole_vst3 {
@@ -30,7 +31,7 @@ public:
     // --- Audio
     Steinberg::tresult PLUGIN_API process(Steinberg::Vst::ProcessData& data) override;
 
-    // --- Saved state (the three knob values)
+    // --- Saved state (the four parameter values)
     Steinberg::tresult PLUGIN_API setState(Steinberg::IBStream* state) override;
     Steinberg::tresult PLUGIN_API getState(Steinberg::IBStream* state) override;
 
@@ -43,11 +44,12 @@ private:
     template <typename SampleType>
     void processBlock(SampleType** inputs, SampleType** outputs, Steinberg::int32 frameCount);
 
-    // Knob values, all 0..1, as last sent by the host.
-    float colour_    = (float)kDefaultColour;
-    float speed_     = (float)kDefaultSpeed;
-    float resonance_ = (float)kDefaultResonance;
-    float strength_  = (float)kDefaultStrength;
+    // Knob values, all 0..1, as last sent by the host. Atomic because hosts may call
+    // setState()/getState() on the UI thread while process() runs on the audio thread.
+    std::atomic<float> colour_    { (float)kDefaultColour };
+    std::atomic<float> speed_     { (float)kDefaultSpeed };
+    std::atomic<float> resonance_ { (float)kDefaultResonance };
+    std::atomic<float> strength_  { (float)kDefaultStrength };
 
     barberpole::BarberPole effect_;
     int preparedSampleRate_ = 0;   // sample rate effect_ was last prepared for

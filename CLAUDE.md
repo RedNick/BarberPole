@@ -35,12 +35,13 @@ python3 analyze.py        # prints PASS/FAIL per check; needs numpy
 
 `.github/workflows/build.yml` builds the Windows x64 and x86 DLLs and the macOS universal bundle on every push and PR. It also builds the VST3 plugin for Windows x64 and macOS (universal), runs Steinberg's validator and `compare_with_dsp` on it, and checks that both DLLs export an undecorated `DllGetClassObject`. Pushing a `v*` tag creates a GitHub release with the zipped builds. Running the workflow by hand (workflow_dispatch) with `release_tag` set, e.g. `v2.5`, does the same and creates the tag on the commit it built; use this from cloud sessions, which can't push tags.
 
-To release, bump the version in all four places:
+To release, bump the version in all five places:
 
 1. `info->Version` in `src/BarberPole.cpp`
-2. `project(... VERSION)` in `vst3/CMakeLists.txt`
-3. The README title
-4. The tag, `vX.Y.Z` (pushed, or the workflow's `release_tag` input)
+2. `project(BarberPole VERSION ...)` in `CMakeLists.txt`
+3. `project(... VERSION)` in `vst3/CMakeLists.txt`
+4. The README title
+5. The tag, `vX.Y.Z` (pushed, or the workflow's `release_tag` input)
 
 ## Architecture
 
@@ -55,7 +56,7 @@ To release, bump the version in all four places:
 
 ## Invariants
 
-- The parameter IDs (`ID_COLOR`, `ID_SPEED`, `ID_RESONANCE`) must never change: VirtualDJ stores settings and controller mappings by them.
+- The parameter IDs (`ID_COLOR`, `ID_SPEED`, `ID_RESONANCE`, `ID_STRENGTH`) must never change: VirtualDJ stores settings and controller mappings by them.
 - Knob centre ±3 % must be a bit-exact bypass, and returning to centre must end fully clean. `analyze.py` checks both.
 - Constants marked "matched to Traktor" were fitted to recordings. Don't change them without re-running the comparison test.
 - Strength 0 must stay bit-identical to the Traktor-matched sound (`test/benchmark.cpp` hashes run at strength 0, the DSP's default). The plugins default the Strength slider to 50 %; VST3 states saved before the slider existed load at 0 %.

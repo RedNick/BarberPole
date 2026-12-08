@@ -34,7 +34,7 @@ HRESULT VDJ_API CBarberPole::OnGetPluginInfo(TVdjPluginInfo8 *info)
     info->PluginName  = "Barber Pole";
     info->Author      = "Barber Pole project";
     info->Description = "Traktor-style Barber Pole: filter + endless rising/falling sweep. Centre = off.";
-    info->Version     = "2.5.0";
+    info->Version     = "2.5.1";
     // Always run before the volume fader, like the built-in Color FX. Otherwise, with
     // VirtualDJ's FX processing set to post-fader, the headphones (PFL, taken before the
     // fader) get the dry signal and only the master hears the effect.
@@ -64,10 +64,12 @@ double CBarberPole::beatsPerSecond() const
 // Text VirtualDJ shows next to each parameter.
 HRESULT VDJ_API CBarberPole::OnGetParameterString(int id, char *out, int outSize)
 {
+    if (!out || outSize <= 0) return E_NOTIMPL;
     switch (id) {
     case ID_COLOR: {
         // same knob mapping as BarberPole::setParams
-        const double bipolar = ((double)m_Color - 0.5) * 2.0;   // -1 (left) .. +1 (right)
+        const double clamped = m_Color < 0.0f ? 0.0 : (m_Color > 1.0f ? 1.0 : (double)m_Color);
+        const double bipolar = (clamped - 0.5) * 2.0;   // -1 (left) .. +1 (right)
         const double fromCentre = fabs(bipolar);
         if (fromCentre <= BarberPole::kDeadZone) { snprintf(out, outSize, "OFF"); return S_OK; }
         const double turn = (fromCentre - BarberPole::kDeadZone) / (1.0 - BarberPole::kDeadZone);
@@ -125,6 +127,7 @@ HRESULT VDJ_API CBarberPole::OnProcessSamples(float *buffer, int frameCount)
 // Plugin entry point: VirtualDJ calls this to create the effect.
 HRESULT VDJ_API DllGetClassObject(const GUID &rclsid, const GUID &riid, void **ppObject)
 {
+    if (!ppObject) return CLASS_E_CLASSNOTAVAILABLE;
     if (memcmp(&rclsid, &CLSID_VdjPlugin8, sizeof(GUID)) == 0 &&
         memcmp(&riid, &IID_IVdjPluginDsp8, sizeof(GUID)) == 0) {
         *ppObject = new CBarberPole();

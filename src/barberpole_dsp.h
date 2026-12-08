@@ -351,8 +351,16 @@ public:
                 const double peakSum = peakFilters_[ch].process(afterNotches, notchDamping);
                 double output = (afterNotches + sweepAmount * peakGain * peakSum) * outputGain_;
                 // No limiter: the effect only boosts single frequencies a few dB, and VirtualDJ's
-                // float mix bus has headroom. Only guard against pathological values.
-                if (!(std::fabs(output) < 8.0)) output = 0.0;
+                // float mix bus has headroom. Guard against pathological or non-finite values,
+                // and clear the channel's filter states so a bad input sample can't latch NaN.
+                if (!(std::fabs(output) < 8.0)) {
+                    output = 0.0;
+                    djFilterStage1_[ch].reset();
+                    djFilterStage2_[ch].reset();
+                    notchStage1_[ch].resetAll();
+                    peakFilters_[ch].resetAll();
+                    notchStage2_[ch].resetAll();
+                }
                 buffer[2 * i + ch] = (float)output;
             }
         }
@@ -374,15 +382,17 @@ public:
         return 8.0 * std::pow(1.0 / 16.0, (double)speed) * (rising ? kRisingSpeedFactor : kFallingSpeedFactor);
     }
 
-    // For UI labels / tests
+    // For UI labels / tests / host silence propagation
     bool active() const { return knobActive_; }
+    bool bypassed() const { return !knobActive_ && sweepAmount_ == 0.0 && filterMix_ == 0.0; }
     double direction() const { return targetDirection_; }   // +1 right, -1 left
     double amount() const { return turnTarget_; }            // 0..1 turn past the dead zone
     double octavesPerSecond() const { return sweepRateTarget_; }
     int sampleRate() const { return sampleRate_; }
 
 private:
-    static float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+    // Also maps NaN to 0.0f so bad parameter values can't poison the smoothing state.
+    static float clamp01(float v) { return !(v >= 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v); }
 
     int sampleRate_ = 44100;
     double smoothing_ = 0.0;   // per-sample one-pole smoothing coefficient

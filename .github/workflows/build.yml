@@ -19,6 +19,24 @@ env:
   VDJ_SDK_URL: https://virtualdj.com/developers/VirtualDJ8_SDK_20211003.zip
 
 jobs:
+  dsp-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run DSP analysis tests
+        run: |
+          python3 -m pip install --quiet numpy
+          g++ -O2 -std=c++11 -shared -fPIC -o test/libbp.so test/capi.cpp
+          python3 test/analyze.py
+
+      - name: Build VirtualDJ stub plugin and run host_sim
+        run: |
+          cmake -S . -B build-stub -DVDJ_SDK_DIR=test/sdk_stub
+          cmake --build build-stub
+          g++ -O2 -std=c++11 -Itest/sdk_stub -o build-stub/host_sim test/host_sim.cpp -ldl
+          ./build-stub/host_sim ./build-stub/libBarberPole.so
+
   windows:
     runs-on: windows-latest
     steps:
@@ -169,7 +187,7 @@ jobs:
   release:
     # on a pushed v* tag, or when run by hand with a release_tag
     if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.release_tag, 'v')
-    needs: [windows, macos, vst3-windows, vst3-macos]
+    needs: [dsp-tests, windows, macos, vst3-windows, vst3-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

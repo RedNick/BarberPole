@@ -1,4 +1,4 @@
-// Barber Pole VST3: the edit controller. It declares the three parameters and the text the
+// Barber Pole VST3: the edit controller. It declares the four parameters and the text the
 // host shows for them. There's no custom editor window: hosts draw their own knob panel.
 #pragma once
 

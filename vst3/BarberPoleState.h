@@ -10,6 +10,8 @@
 #include "base/source/fstreamer.h"
 #include "pluginterfaces/base/ibstream.h"
 
+#include <cmath>
+
 namespace barberpole_vst3 {
 
 struct SavedState {
@@ -20,14 +22,25 @@ struct SavedState {
     float resonance = (float)kDefaultResonance;
     float strength  = (float)kDefaultStrength;
 
+    static bool sanitise(float& v) {
+        if (!std::isfinite(v)) return false;
+        if (v < 0.0f) v = 0.0f;
+        else if (v > 1.0f) v = 1.0f;
+        return true;
+    }
+
     bool read(Steinberg::IBStream* stream) {
         if (!stream) return false;
         Steinberg::IBStreamer streamer(stream, kLittleEndian);
         Steinberg::int32 version = 0;
         if (!streamer.readInt32(version) || version < 1) return false;
         if (!(streamer.readFloat(colour) && streamer.readFloat(speed) && streamer.readFloat(resonance))) return false;
-        if (version < 2) { strength = 0.0f; return true; }
-        return streamer.readFloat(strength);
+        if (version < 2) {
+            strength = 0.0f;
+        } else if (!streamer.readFloat(strength)) {
+            return false;
+        }
+        return sanitise(colour) && sanitise(speed) && sanitise(resonance) && sanitise(strength);
     }
 
     bool write(Steinberg::IBStream* stream) const {

@@ -64,7 +64,7 @@ tresult PLUGIN_API BarberPoleProcessor::setActive(TBool state)
         // Same as VirtualDJ's OnStart: a new sample rate re-prepares the DSP,
         // otherwise the filters and sweep position are just cleared.
         const int sampleRate = (int)processSetup.sampleRate;
-        effect_.setStrength(strength_);   // start at the slider's value rather than ramping to it
+        effect_.setStrength(strength_.load(std::memory_order_relaxed));   // start at the slider's value rather than ramping to it
         if (sampleRate != preparedSampleRate_) {
             effect_.prepare(sampleRate);
             preparedSampleRate_ = sampleRate;
@@ -93,10 +93,10 @@ void BarberPoleProcessor::readParameterChanges(IParameterChanges* changes)
         ParamValue value = 0.0;
         if (queue->getPoint(queue->getPointCount() - 1, sampleOffset, value) != kResultTrue) continue;
         switch (queue->getParameterId()) {
-        case kColourId:    colour_    = (float)value; break;
-        case kSpeedId:     speed_     = (float)value; break;
-        case kResonanceId: resonance_ = (float)value; break;
-        case kStrengthId:  strength_  = (float)value; break;
+        case kColourId:    colour_.store((float)value, std::memory_order_relaxed); break;
+        case kSpeedId:     speed_.store((float)value, std::memory_order_relaxed); break;
+        case kResonanceId: resonance_.store((float)value, std::memory_order_relaxed); break;
+        case kStrengthId:  strength_.store((float)value, std::memory_order_relaxed); break;
         default: break;
         }
     }
@@ -115,6 +115,7 @@ void BarberPoleProcessor::processBlock(SampleType** inputs, SampleType** outputs
 {
     // The host may hand over blocks bigger than it promised, so work in chunks that fit.
     const int32 chunkCapacity = (int32)(interleaved_.size() / 2);
+    if (chunkCapacity <= 0) return;
     for (int32 chunkStart = 0; chunkStart < frameCount; chunkStart += chunkCapacity) {
         const int32 chunkFrames = std::min(chunkCapacity, frameCount - chunkStart);
 
@@ -145,7 +146,7 @@ tresult PLUGIN_API BarberPoleProcessor::process(ProcessData& data)
     AudioBusBuffers& output = data.outputs[0];
     if (input.numChannels < 2 || output.numChannels < 2) return kResultOk;
 
-    effect_.setStrength(strength_);
+    effect_.setStrength(strength_.load(std::memory_order_relaxed));
 
     // The host's sample rate changed without a setActive() call
     if ((int)processSetup.sampleRate != preparedSampleRate_) {
@@ -153,14 +154,19 @@ tresult PLUGIN_API BarberPoleProcessor::process(ProcessData& data)
         effect_.prepare(preparedSampleRate_);
     }
 
-    effect_.setParams(colour_, speed_, resonance_, beatsPerSecond(data.processContext));
+    effect_.setParams(colour_.load(std::memory_order_relaxed),
+                      speed_.load(std::memory_order_relaxed),
+                      resonance_.load(std::memory_order_relaxed),
+                      beatsPerSecond(data.processContext));
 
     if (data.symbolicSampleSize == kSample64)
         processBlock(input.channelBuffers64, output.channelBuffers64, data.numSamples);
     else
         processBlock(input.channelBuffers32, output.channelBuffers32, data.numSamples);
 
-    output.silenceFlags = 0;   // the resonant tail can ring on after silent input
+    // When bypassing in the centre dead zone, silence stays silent; otherwise the resonant
+    // tail can ring on after silent input.
+    output.silenceFlags = effect_.bypassed() ? input.silenceFlags : 0;
     return kResultOk;
 }
 
@@ -168,20 +174,20 @@ tresult PLUGIN_API BarberPoleProcessor::setState(IBStream* state)
 {
     SavedState saved;
     if (!saved.read(state)) return kResultFalse;
-    colour_ = saved.colour;
-    speed_ = saved.speed;
-    resonance_ = saved.resonance;
-    strength_ = saved.strength;
+    colour_.store(saved.colour, std::memory_order_relaxed);
+    speed_.store(saved.speed, std::memory_order_relaxed);
+    resonance_.store(saved.resonance, std::memory_order_relaxed);
+    strength_.store(saved.strength, std::memory_order_relaxed);
     return kResultOk;
 }
 
 tresult PLUGIN_API BarberPoleProcessor::getState(IBStream* state)
 {
     SavedState saved;
-    saved.colour = colour_;
-    saved.speed = speed_;
-    saved.resonance = resonance_;
-    saved.strength = strength_;
+    saved.colour = colour_.load(std::memory_order_relaxed);
+    saved.speed = speed_.load(std::memory_order_relaxed);
+    saved.resonance = resonance_.load(std::memory_order_relaxed);
+    saved.strength = strength_.load(std::memory_order_relaxed);
     return saved.write(state) ? kResultOk : kResultFalse;
 }
 
