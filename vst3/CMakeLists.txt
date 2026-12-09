@@ -16,7 +16,7 @@ if(NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
 endif()
 
 # Keep the version in step with src/BarberPole.cpp (see "CI and releases" in CLAUDE.md)
-project(BarberPoleVST3 VERSION 2.5.1 LANGUAGES C CXX)
+project(BarberPoleVST3 VERSION 2.5.2 LANGUAGES C CXX)
 
 # --- The VST3 SDK -----------------------------------------------------------------------------
 set(VST3_SDK_DIR "" CACHE PATH "An existing vst3sdk checkout (leave empty to download it)")
@@ -96,4 +96,24 @@ endif()
 if(APPLE)
   # the SDK's string and UID code uses CoreFoundation on macOS
   target_link_libraries(compare_with_dsp PRIVATE "-framework CoreFoundation")
+endif()
+
+# --- Concurrency & lifecycle soak test (audio thread + UI state thread) -----------------------
+add_executable(soak_vst3
+  test/soak_vst3.cpp
+  BarberPoleProcessor.cpp
+  BarberPoleController.cpp
+  "${VST3_SDK_DIR}/public.sdk/source/common/memorystream.cpp")
+target_include_directories(soak_vst3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${BARBERPOLE_DSP_DIR}")
+target_compile_features(soak_vst3 PRIVATE cxx_std_17)
+target_link_libraries(soak_vst3 PRIVATE sdk sdk_hosting)
+target_compile_definitions(soak_vst3 PRIVATE BARBERPOLE_VST3_VERSION="${PROJECT_VERSION}")
+if(MSVC)
+  target_compile_definitions(soak_vst3 PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+endif()
+if(APPLE)
+  target_link_libraries(soak_vst3 PRIVATE "-framework CoreFoundation")
+elseif(UNIX)
+  find_package(Threads REQUIRED)
+  target_link_libraries(soak_vst3 PRIVATE Threads::Threads)
 endif()

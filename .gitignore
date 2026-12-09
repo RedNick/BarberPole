@@ -16,3 +16,10 @@ SDK/*.h
 *.csv
 comparison_*.txt
 *.cue
+
+# soak test output and binaries
+soak-reports/
+test/bp_soak
+test/bp_soak.exe
+test/libbp.so
+test/bp.dll

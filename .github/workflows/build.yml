@@ -37,6 +37,11 @@ jobs:
           g++ -O2 -std=c++11 -Itest/sdk_stub -o build-stub/host_sim test/host_sim.cpp -ldl
           ./build-stub/host_sim ./build-stub/libBarberPole.so
 
+      - name: Build and run DSP smoke soak (~15 s)
+        run: |
+          g++ -O2 -std=c++11 -Wall -Wextra -Isrc -o test/bp_soak test/soak.cpp -pthread
+          ./test/bp_soak --minutes 0.25 --decks 4 --allow-vm-jitter --report-dir soak-reports
+
   windows:
     runs-on: windows-latest
     steps:
@@ -147,6 +152,9 @@ jobs:
       - name: Check it sounds identical to the VirtualDJ DSP
         run: build-vst3\bin\Release\compare_with_dsp.exe
 
+      - name: Run VST3 concurrency soak (5 s)
+        run: build-vst3\bin\Release\soak_vst3.exe --seconds 5
+
       - name: Package
         shell: bash
         run: 7z a -tzip BarberPole-vst3-windows-x64.zip ./build-vst3/VST3/Release/BarberPole.vst3
@@ -169,6 +177,9 @@ jobs:
 
       - name: Check it sounds identical to the VirtualDJ DSP
         run: build-vst3/bin/Release/compare_with_dsp
+
+      - name: Run VST3 concurrency soak (5 s)
+        run: build-vst3/bin/Release/soak_vst3 --seconds 5
 
       - name: Package
         run: |

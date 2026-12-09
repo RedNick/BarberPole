@@ -31,6 +31,8 @@ python3 analyze.py        # prints PASS/FAIL per check; needs numpy
 
 `test/host_sim.cpp` loads a built plugin through `DllGetClassObject` the way VirtualDJ does: `host_sim <path to plugin>`. Add `-DREAL_SDK` when compiling it against the real headers.
 
+`test/soak.cpp` is a standalone multi-deck DSP soak harness (writes `soak-reports/soak-report-latest.{md,json}` and `soak-glitch-first.wav` on failure). On Windows, run it via `scripts/run-overnight-soak.ps1`, `scripts/run-idle-soak.ps1`, or `scripts/build-and-idle-soak.ps1`. `vst3/test/soak_vst3.cpp` concurrently stress-tests the VST3 processor and controller across 32-bit and 64-bit audio and UI state threads.
+
 ## CI and releases
 
 `.github/workflows/build.yml` builds the Windows x64 and x86 DLLs and the macOS universal bundle on every push and PR. It also builds the VST3 plugin for Windows x64 and macOS (universal), runs Steinberg's validator and `compare_with_dsp` on it, and checks that both DLLs export an undecorated `DllGetClassObject`. Pushing a `v*` tag creates a GitHub release with the zipped builds. Running the workflow by hand (workflow_dispatch) with `release_tag` set, e.g. `v2.5`, does the same and creates the tag on the commit it built; use this from cloud sessions, which can't push tags.

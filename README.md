@@ -1,4 +1,4 @@
-# Barber Pole: Traktor-style Mixer/Colour FX for VirtualDJ (v2.5.1)
+# Barber Pole: Traktor-style Mixer/Colour FX for VirtualDJ (v2.5.2)
 
 This is a "dual-pole" filter effect, like Traktor's Barber Pole Mixer FX. This was 100% coded by Claude.
 
@@ -133,6 +133,7 @@ Options: `--port <name|number>`, `--channel 1-16`, `--cc 0-127` (default 20), `-
 - `vst3/`: the VST3 wrapper (processor, controller, factory) and its own CMake project; `vst3/test/compare_with_dsp.cpp` checks it matches the DSP core bit for bit
 - `test/analyze.py` + `test/capi.cpp`: tests for exact bypass and dead zone, filter direction and strength, sweep direction and tempo sync, loudness, no harsh boosts, no clicks when crossing centre, and stability at 44.1/48/96 kHz
 - `test/host_sim.cpp`: loads the built plugin through `DllGetClassObject` like a host would
+- `test/soak.cpp` + `vst3/test/soak_vst3.cpp` + `scripts/run-*-soak.ps1`: multi-deck DSP & VST3 concurrency soak harness (overnight, idle-aware, and CI smoke soak; writes JSON/Markdown reports and captures a 2 s WAV around the first glitch)
 - `tools/knob_sequencer.cpp`: MIDI knob sequencer for the Traktor comparison (Windows)
 - `tools/compare_recordings.cpp`: compares two recordings of the knob test position by position (Windows; reads WAV and FLAC)
 - The audio files below aren't in the git repository (they're large). Keep them next to the code locally.

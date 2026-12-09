@@ -189,6 +189,7 @@ public:
         direction_ = targetDirection_;
         djCachedTurn_ = -1.0;   // force the DJ filter coefficients to be recomputed
         strength_ = strengthTarget_;
+        resonanceSmoothed_ = resonanceTarget_;
     }
 
     // color 0..1 (0.5 = off), speed 0..1, resonance 0..1.
@@ -197,6 +198,7 @@ public:
     void setParams(float color, float speed, float resonance, double beatsPerSecond) {
         speed_ = clamp01(speed);
         resonance_ = clamp01(resonance);
+        resonanceTarget_ = (double)resonance_;
         const double bipolar = ((double)clamp01(color) - 0.5) * 2.0;   // -1 (left) .. +1 (right)
         const double fromCentre = std::fabs(bipolar);
         // "turn": 0 at the edge of the dead zone .. 1 at full turn
@@ -247,6 +249,7 @@ public:
             turn_        += ((fadingOut ? 0.0 : turnTarget_)        - turn_)        * smoothing_;
             sweepRate_ += (sweepRateTarget_ - sweepRate_) * smoothing_;
             strength_ += (strengthTarget_ - strength_) * smoothing_;
+            resonanceSmoothed_ += (resonanceTarget_ - resonanceSmoothed_) * smoothing_;
 
             // --- DJ filter cutoff: exponential over the turn, so each bit of turn moves it by
             // the same number of octaves (the low-pass eases out a little toward full left,
@@ -282,7 +285,7 @@ public:
             // in that time). The right channel is offset by half an octave for a little stereo
             // movement.
             if ((coefficientCounter_++ & 7) == 0) {
-                const double notchQ = (1.5 + 4.0 * (double)resonance_)   // higher = narrower, more vocal
+                const double notchQ = (1.5 + 4.0 * resonanceSmoothed_)   // higher = narrower, more vocal
                                       / (1.0 + kStrengthNotchWidth * strength_);
                 notchDamping_ = 1.0 / notchQ;
                 const double trimDb = (direction_ > 0 ? kRightTrimDb + kRightTrimCurveDb * turn_ * turn_
@@ -420,6 +423,7 @@ private:
     double turnTarget_ = 0.0, turn_ = 0.0;                 // knob turn past the dead zone, 0..1
     double sweepRateTarget_ = 0.5, sweepRate_ = 0.5;       // octaves per second
     float speed_ = 0.5f, resonance_ = 0.4f;
+    double resonanceTarget_ = 0.4, resonanceSmoothed_ = 0.4;
     double strengthTarget_ = 0.0, strength_ = 0.0;   // 0 = Traktor-matched, 1 = strongest
 };
 
